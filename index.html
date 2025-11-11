@@ -1,0 +1,2124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>우리 학교 맞춤형 반 배정 마법사 (v4.3)</title>
+    <!-- SheetJS 라이브러리 (엑셀 저장용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* --- 기본 & 글꼴 설정 --- */
+        @import url('https://fonts.googleapis.com/css2?family=Poor+Story&family=Gaegu:wght@400;700&family=Gowun+Dodum:wght@400;700&display=swap');
+        
+        :root {
+            --font-main: 'Gowun Dodum', sans-serif;
+            --font-ui: 'Poor Story', 'Gaegu', sans-serif;
+            
+            --color-bg: #fdfaf6;
+            --color-primary: #e0bbfd; /* 연보라 */
+            --color-secondary: #a0c4ff; /* 연파랑 */
+            --color-accent: #b9fbc0; /* 연두 */
+            --color-text: #333;
+            --color-light-text: #555;
+            --color-border: #e0e0e0;
+
+            --color-male: #d6eaff; /* 남자-파랑 */
+            --color-male-dark: #6a9cff;
+            --color-female: #ffe4e9; /* 여자-분홍 */
+            --color-female-dark: #ff8fab;
+
+            --color-tag-difficulty: #ffcdd2; /* 부정-빨강 */
+            --color-tag-difficulty-text: #c62828;
+            --color-tag-help: #c8e6c9; /* 긍정-초록 */
+            --color-tag-help-text: #2e7d32;
+            --color-tag-separate: #fff9c4; /* 분리-노랑 */
+            --color-tag-separate-text: #f57f17;
+
+            --shadow-soft: 0 4px 12px rgba(0, 0, 0, 0.05);
+            --shadow-medium: 0 6px 20px rgba(0, 0, 0, 0.1);
+            --shadow-hard: 
+                0 8px 15px rgba(0, 0, 0, 0.1), 
+                inset 0 -2px 3px rgba(255, 255, 255, 0.3), 
+                inset 0 2px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--color-bg);
+            color: var(--color-text);
+            margin: 0;
+            padding: 20px;
+            font-size: 18px;
+            line-height: 1.6;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+        }
+
+        /* --- 앱 컨테이너 --- */
+        #app {
+            width: 100%;
+            max-width: 1400px;
+            margin: 0 auto;
+            background-color: white;
+            border-radius: 24px;
+            box-shadow: var(--shadow-medium);
+            overflow: hidden;
+            border: 1px solid var(--color-border);
+        }
+
+        /* --- 헤더 & 타이틀 --- */
+        .app-header {
+            padding: 25px 40px;
+            background: linear-gradient(135deg, var(--color-secondary), var(--color-primary));
+            border-bottom: 1px solid var(--color-border);
+            text-align: center;
+        }
+
+        .app-header h1 {
+            font-family: var(--font-ui);
+            font-size: 3.5rem;
+            color: white;
+            margin: 0;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            font-weight: 700;
+        }
+
+        /* --- 마법사 UI --- */
+        .wizard-header {
+            display: flex;
+            justify-content: space-around;
+            background-color: #f9f9f9;
+            padding: 20px;
+            border-bottom: 1px solid var(--color-border);
+        }
+
+        .wizard-step-indicator {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: var(--font-ui);
+            font-size: 1.3rem;
+            color: #aaa;
+            position: relative;
+            flex: 1;
+        }
+
+        .wizard-step-indicator .step-number {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background-color: #eee;
+            color: #aaa;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.8rem;
+            font-weight: 700;
+            border: 3px solid #eee;
+            transition: all 0.3s ease;
+            z-index: 1;
+        }
+
+        .wizard-step-indicator .step-label {
+            margin-top: 10px;
+            font-weight: 700;
+        }
+
+        .wizard-step-indicator.active {
+            color: var(--color-primary);
+        }
+        .wizard-step-indicator.active .step-number {
+            background-color: var(--color-primary);
+            border-color: var(--color-primary);
+            color: white;
+            transform: scale(1.1);
+        }
+        
+        .wizard-step-indicator.completed .step-number {
+            background-color: var(--color-accent);
+            border-color: var(--color-accent);
+            color: white;
+        }
+        .wizard-step-indicator.completed {
+            color: var(--color-accent);
+        }
+
+        /* 스텝 연결선 */
+        .wizard-step-indicator:not(:last-child)::after {
+            content: '';
+            position: absolute;
+            top: 26px;
+            left: 50%;
+            width: 100%;
+            height: 4px;
+            background-color: #eee;
+            z-index: 0;
+            transform: translateX(25px); /* 원의 절반만큼 이동 */
+        }
+        
+        .wizard-step-indicator.completed:not(:last-child)::after {
+            background-color: var(--color-accent);
+        }
+
+        .wizard-content {
+            padding: 30px 40px;
+            min-height: 500px;
+        }
+
+        .wizard-step {
+            animation: fadeIn 0.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- 폼 요소 & 섹션 --- */
+        .section-box {
+            background-color: #fdfdfd;
+            border: 1px solid var(--color-border);
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: var(--shadow-soft);
+        }
+
+        .section-box h2 {
+            font-family: var(--font-ui);
+            font-size: 2rem;
+            color: var(--color-primary);
+            margin-top: 0;
+            border-bottom: 2px solid var(--color-primary);
+            padding-bottom: 10px;
+        }
+
+        .section-box h3 {
+            font-family: var(--font-ui);
+            font-size: 1.5rem;
+            color: var(--color-light-text);
+            margin-top: 0;
+            margin-bottom: 15px;
+        }
+        
+        .info-box {
+            background-color: #fffbeb;
+            border: 1px solid #ffe58f;
+            color: #b08f3c;
+            padding: 15px 20px;
+            border-radius: 12px;
+            margin-top: 15px;
+            font-size: 1rem;
+            font-family: var(--font-main);
+            font-weight: 700;
+        }
+
+        /* --- 젤리/풍선 버튼 --- */
+        .btn {
+            font-family: var(--font-ui);
+            font-size: 1.4rem;
+            font-weight: 700;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 30px;
+            color: white;
+            cursor: pointer;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+            transition: all 0.2s ease;
+            box-shadow: var(--shadow-hard);
+            margin: 5px;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.05);
+        }
+        
+        .btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2), 
+                inset 0 -2px 3px rgba(255, 255, 255, 0.2), 
+                inset 0 2px 3px rgba(0, 0, 0, 0.1);
+            filter: brightness(0.95);
+        }
+
+        .btn-primary {
+            background: linear-gradient(145deg, #c797eb 0%, #a37bc7 100%);
+        }
+        .btn-secondary {
+            background: linear-gradient(145deg, #b3d0ff 0%, #8aaee0 100%);
+        }
+        .btn-success {
+            background: linear-gradient(145deg, #c3f9c7 0%, #9be0a0 100%);
+            color: #3e8e41;
+            text-shadow: none;
+        }
+        .btn-danger {
+            background: linear-gradient(145deg, #ffc0c0 0%, #e0a0a0 100%);
+            color: #9f2a2a;
+            text-shadow: none;
+        }
+        .btn-warning {
+             background: linear-gradient(145deg, #fff0a3 0%, #e0d083 100%);
+            color: #8c760e;
+            text-shadow: none;
+        }
+        
+        .btn-small {
+            font-size: 0.9rem;
+            padding: 5px 12px;
+            border-radius: 20px;
+        }
+        .btn-danger.btn-small {
+            background: #ffcdd2;
+            color: #c62828;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .btn-danger.btn-small:hover {
+            background: #ef9a9a;
+        }
+
+        .navigation-buttons {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid var(--color-border);
+        }
+        
+        .navigation-buttons .right-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        /* --- 입력 필드 --- */
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            font-family: var(--font-ui);
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: var(--color-light-text);
+        }
+
+        input[type="text"],
+        input[type="number"],
+        select,
+        textarea {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid var(--color-border);
+            border-radius: 12px;
+            font-family: var(--font-main);
+            font-size: 1.1rem;
+            font-weight: 700;
+            box-sizing: border-box; /* 패딩 포함해서 width 100% */
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        
+        input[type="number"] {
+            width: 120px;
+            text-align: center;
+        }
+
+        input[type="text"]:focus,
+        input[type="number"]:focus,
+        select:focus,
+        textarea:focus {
+            outline: none;
+            border-color: var(--color-primary);
+            box-shadow: 0 0 8px rgba(224, 187, 253, 0.5);
+        }
+
+        textarea {
+            height: 120px;
+            resize: vertical;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        .input-group input[type="text"] {
+            flex: 1;
+        }
+        
+        .input-group select {
+            width: 100px;
+        }
+        
+        .input-group .btn {
+            flex-shrink: 0;
+            font-size: 1.2rem;
+            padding: 10px 20px;
+        }
+        
+        /* --- 1단계: 평가 요소 관리 --- */
+        .factor-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 10px;
+            min-height: 50px;
+            background-color: #fafafa;
+            border: 1px dashed var(--color-border);
+            border-radius: 12px;
+        }
+        
+        .factor-tag {
+            display: flex;
+            align-items: center;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-family: var(--font-main);
+            font-size: 1.1rem;
+            font-weight: 700;
+        }
+        .factor-tag.difficulty {
+            background-color: var(--color-tag-difficulty);
+            color: var(--color-tag-difficulty-text);
+            border: 1px solid var(--color-tag-difficulty-text);
+        }
+        .factor-tag.help {
+            background-color: var(--color-tag-help);
+            color: var(--color-tag-help-text);
+            border: 1px solid var(--color-tag-help-text);
+        }
+        .factor-tag .remove-factor {
+            margin-left: 8px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background-color: rgba(0, 0, 0, 0.1);
+            color: white;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: 700;
+            line-height: 1;
+            padding-bottom: 2px;
+        }
+        .factor-tag .remove-factor:hover {
+            background-color: rgba(0, 0, 0, 0.3);
+        }
+
+        /* --- 2단계: 학생 입력 --- */
+        .student-list-preview {
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid var(--color-border);
+            border-radius: 12px;
+            padding: 10px;
+            background-color: #fafafa;
+        }
+        .student-list-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 12px;
+            border-bottom: 1px dashed var(--color-border);
+            font-size: 1.1rem;
+        }
+        .student-list-item:last-child {
+            border-bottom: none;
+        }
+        .student-list-item span {
+            font-weight: 700;
+        }
+        .student-list-item .name {
+            color: var(--color-text);
+            min-width: 80px;
+        }
+        .student-list-item .old-class {
+            color: var(--color-light-text);
+            min-width: 60px;
+        }
+        .student-list-item .gender-male {
+            color: var(--color-male-dark);
+        }
+        .student-list-item .gender-female {
+            color: var(--color-female-dark);
+        }
+
+        /* --- 3단계: 특성 평가 (스티키 테이블) --- */
+        .evaluation-table-container {
+            max-height: 60vh;
+            overflow: auto;
+            border: 2px solid var(--color-border);
+            border-radius: 12px;
+            position: relative;
+        }
+
+        #evaluation-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 1rem;
+            white-space: nowrap; /* 가로 스크롤을 위해 */
+        }
+
+        #evaluation-table th,
+        #evaluation-table td {
+            border: 1px solid var(--color-border);
+            padding: 10px 12px;
+            text-align: center;
+            vertical-align: middle;
+            font-weight: 700;
+            background-color: white;
+        }
+
+        #evaluation-table th {
+            font-family: var(--font-ui);
+            font-size: 1.1rem;
+            background-color: #f8f6fd; /* 연보라 배경 */
+            color: var(--color-primary);
+            
+            /* 스티키 헤더 */
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+        #evaluation-table td input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+        
+        #evaluation-table td input[type="text"] {
+            width: 150px; /* 분리 학생 입력칸 너비 */
+            font-size: 0.95rem;
+            padding: 8px 10px;
+        }
+
+        /* 스티키 컬럼 (왼쪽 고정) */
+        #evaluation-table th:nth-child(1), td:nth-child(1),
+        #evaluation-table th:nth-child(2), td:nth-child(2),
+        #evaluation-table th:nth-child(3), td:nth-child(3) {
+            position: sticky;
+            z-index: 1;
+        }
+        
+        /* 스티키 컬럼 순서대로 left 값 설정 */
+        #evaluation-table th:nth-child(1), td:nth-child(1) { left: 0; }
+        #evaluation-table th:nth-child(2), td:nth-child(2) { left: 80px; } /* 1번 컬럼 너비만큼 */
+        #evaluation-table th:nth-child(3), td:nth-child(3) { left: 180px; } /* 1+2번 컬럼 너비만큼 */
+
+        /* 스티키 헤더 + 스티키 컬럼 겹치는 좌상단 */
+        #evaluation-table th:nth-child(1),
+        #evaluation-table th:nth-child(2),
+        #evaluation-table th:nth-child(3) {
+            z-index: 3;
+        }
+
+        /* --- 4단계: 배정 결과 --- */
+        .assignment-controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            background-color: #fafafa;
+            border-radius: 16px;
+            margin-bottom: 20px;
+            border: 1px solid var(--color-border);
+        }
+
+        .assignment-main {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .class-column {
+            background-color: #fdfdfd;
+            border: 1px solid var(--color-border);
+            border-radius: 16px;
+            padding: 15px;
+            box-shadow: var(--shadow-soft);
+            min-height: 400px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .class-header {
+            font-family: var(--font-ui);
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 12px;
+            text-align: center;
+            margin-bottom: 15px;
+            background: linear-gradient(135deg, var(--color-secondary), var(--color-primary));
+        }
+
+        .student-list {
+            flex-grow: 1;
+            min-height: 300px; /* 드롭 영역 확보 */
+            background-color: #fafafa;
+            border: 2px dashed var(--color-border);
+            border-radius: 12px;
+            padding: 10px;
+            transition: background-color 0.2s;
+        }
+        
+        /* 드래그 오버시 시각적 피드백 */
+        .student-list.drag-over {
+            background-color: var(--color-accent);
+            border-color: var(--color-primary);
+        }
+        
+        .student-list.drag-invalid {
+            background-color: #ffebee; /* 옅은 빨강 */
+            border-color: #e57373;
+        }
+
+        /* 학생 카드 */
+        .student-card {
+            padding: 10px 14px;
+            margin-bottom: 8px;
+            border-radius: 12px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            cursor: grab;
+            transition: all 0.2s ease;
+            font-size: 1.1rem;
+            font-weight: 700;
+            border: 2px solid transparent;
+        }
+        .student-card:active {
+            cursor: grabbing;
+            transform: scale(1.03);
+            box-shadow: var(--shadow-medium);
+        }
+        .student-card.dragging {
+            opacity: 0.5;
+        }
+        
+        /* 성별 색상 */
+        .student-card.male {
+            background-color: var(--color-male);
+            border-color: var(--color-male-dark);
+        }
+        .student-card.female {
+            background-color: var(--color-female);
+            border-color: var(--color-female-dark);
+        }
+
+        .student-card .student-info {
+            display: block;
+            margin-bottom: 5px;
+            color: var(--color-text);
+        }
+        .student-card .student-info .old-class-badge {
+            display: inline-block;
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            background-color: rgba(0, 0, 0, 0.1);
+            color: #333;
+            text-align: center;
+            line-height: 25px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            margin-right: 5px;
+        }
+        .student-card .student-info .gender {
+            font-size: 0.9em;
+            color: var(--color-light-text);
+        }
+
+        /* 꼬리표 태그 */
+        .student-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        .tag {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 700;
+        }
+        .tag-difficulty {
+            background-color: var(--color-tag-difficulty);
+            color: var(--color-tag-difficulty-text);
+        }
+        .tag-help {
+            background-color: var(--color-tag-help);
+            color: var(--color-tag-help-text);
+        }
+        .tag-separate {
+            background-color: var(--color-tag-separate);
+            color: var(--color-tag-separate-text);
+        }
+        
+        /* 통계 테이블 */
+        .stats-table-container {
+            margin-top: 20px;
+            overflow-x: auto;
+        }
+        #stats-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 1rem;
+            font-weight: 700;
+        }
+        #stats-table th,
+        #stats-table td {
+            border: 1px solid var(--color-border);
+            padding: 12px;
+            text-align: center;
+        }
+        #stats-table th {
+            font-family: var(--font-ui);
+            font-size: 1.1rem;
+            background-color: #f8f6fd;
+            color: var(--color-primary);
+        }
+        #stats-table td {
+            background-color: white;
+        }
+        #stats-table tr:last-child th,
+        #stats-table tr:last-child td {
+            font-size: 1.1rem;
+            background-color: #f3eafd;
+            font-weight: 900;
+        }
+
+        /* --- 커스텀 알림 --- */
+        #custom-alert {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.4);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .alert-box {
+            background-color: white;
+            padding: 30px 40px;
+            border-radius: 20px;
+            box-shadow: var(--shadow-medium);
+            text-align: center;
+            max-width: 400px;
+            animation: alert-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .alert-box p {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin: 0 0 25px 0;
+            color: var(--color-light-text);
+        }
+        
+        .alert-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        @keyframes alert-pop {
+            from { transform: scale(0.7); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <header class="app-header">
+            <h1>우리 학교 맞춤형 반 배정 마법사 🎨</h1>
+        </header>
+
+        <nav class="wizard-header">
+            <div class="wizard-step-indicator active" id="indicator-1">
+                <div class="step-number">1</div>
+                <div class="step-label">환경 설정</div>
+            </div>
+            <div class="wizard-step-indicator" id="indicator-2">
+                <div class="step-number">2</div>
+                <div class="step-label">학생 입력</div>
+            </div>
+            <div class="wizard-step-indicator" id="indicator-3">
+                <div class="step-number">3</div>
+                <div class="step-label">특성 평가</div>
+            </div>
+            <div class="wizard-step-indicator" id="indicator-4">
+                <div class="step-number">4</div>
+                <div class="step-label">배정 및 조정</div>
+            </div>
+        </nav>
+
+        <main class="wizard-content">
+            <!-- ========== 1단계: 환경 설정 ========== -->
+            <div class="wizard-step" id="step-1">
+                <div class="section-box">
+                    <h2>1. 학급 수 설정</h2>
+                    <div class="form-group">
+                        <label for="class-count">배정할 총 학급 수를 입력하세요</label>
+                        <input type="number" id="class-count" value="4" min="2" max="20">
+                    </div>
+                </div>
+
+                <div class="section-box">
+                    <h2>2. 평가 요소 설정</h2>
+                    <p>학생 배정 시 고려할 평가 요소를 자유롭게 추가/삭제하세요.</p>
+                    
+                    <!-- 어려움 요소 -->
+                    <h3>😥 어려움 요소 (배정 시 분산)</h3>
+                    <div class="form-group">
+                        <div class="input-group">
+                            <input type="text" id="new-difficulty-factor" placeholder="예: 공격성, 학습 부진...">
+                            <button class="btn btn-secondary btn-small" id="add-difficulty-factor">추가</button>
+                        </div>
+                    </div>
+                    <div class="factor-list" id="difficulty-factor-list">
+                        <!-- JS로 태그 추가 -->
+                    </div>
+
+                    <!-- 도움 요소 -->
+                    <h3 style="margin-top: 25px;">🥰 도움 요소 (배정 시 분산)</h3>
+                    <div class="form-group">
+                        <div class="input-group">
+                            <input type="text" id="new-help-factor" placeholder="예: 모범, 리더십...">
+                            <button class="btn btn-secondary btn-small" id="add-help-factor">추가</button>
+                        </div>
+                    </div>
+                    <div class="factor-list" id="help-factor-list">
+                        <!-- JS로 태그 추가 -->
+                    </div>
+                    
+                    <div class="info-box">
+                        💡 <strong>팁:</strong> '어려움 요소'와 '도움 요소' 모두 특정 반에 쏠리지 않도록 분산 배정됩니다.
+                    </div>
+                </div>
+
+                <div class="navigation-buttons">
+                    <div><!-- 왼쪽 여백 --></div>
+                    <div class="right-buttons">
+                        <button class="btn btn-primary" id="next-to-step-2">학생 입력하러 가기 &raquo;</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== 2단계: 학생 입력 ========== -->
+            <div class="wizard-step" id="step-2" style="display:none;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <!-- 엑셀 붙여넣기 -->
+                    <div class="section-box">
+                        <h2>1. 엑셀 붙여넣기 (추천)</h2>
+                        <p>엑셀에서 <strong>[기존 학급] [이름] [성별]</strong> 3열을 복사(Ctrl+C)한 후, 아래 칸에 붙여넣기(Ctrl+V) 하세요.</p>
+                        <textarea id="paste-area" placeholder="여기에 붙여넣으세요...&#10;예:&#10;1	김철수	남&#10;1	이영희	여&#10;2	박민준	남"></textarea>
+                        <button class="btn btn-secondary" id="process-paste-data" style="margin-top: 10px;">붙여넣기 데이터 처리</button>
+                    </div>
+
+                    <!-- 직접 입력 -->
+                    <div class="section-box">
+                        <h2>2. 직접 입력</h2>
+                        <p>학생 정보를 하나씩 입력합니다.</p>
+                        <div class="input-group" style="margin-bottom: 10px;">
+                            <input type="text" id="manual-old-class" placeholder="기존반 (예: 1)">
+                            <input type="text" id="manual-name" placeholder="이름 (예: 김철수)">
+                            <select id="manual-gender">
+                                <option value="남">남</option>
+                                <option value="여">여</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-secondary" id="add-student-manual">학생 추가</button>
+                    </div>
+                </div>
+                
+                <!-- 입력된 학생 목록 -->
+                <div class="section-box">
+                    <h2>입력된 학생 목록 (<span id="student-count-step2">0</span>명)</h2>
+                    <div class="student-list-preview" id="student-list-preview-step2">
+                        <!-- JS로 학생 목록 추가 -->
+                    </div>
+                </div>
+
+                <div class="navigation-buttons">
+                    <button class="btn btn-secondary" id="prev-to-step-1">&laquo; 환경 설정</button>
+                    <div class="right-buttons">
+                        <button class="btn btn-primary" id="next-to-step-3">특성 평가하러 가기 &raquo;</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== 3단계: 특성 평가 ========== -->
+            <div class="wizard-step" id="step-3" style="display:none;">
+                <div class="section-box">
+                    <h2>학생별 특성 평가</h2>
+                    <p>학생별 특성 및 분리해야 할 학생 이름을 쉼표(,)로 구분하여 입력하세요.</p>
+                    <div class="info-box" style="margin-bottom: 20px;">
+                        💡 표가 잘릴 경우, 상하좌우로 스크롤할 수 있습니다. (헤더와 왼쪽 열은 고정됩니다)
+                    </div>
+                    <div class="evaluation-table-container">
+                        <table id="evaluation-table">
+                            <thead id="evaluation-table-head">
+                                <!-- JS로 헤더 생성 -->
+                            </thead>
+                            <tbody id="evaluation-table-body">
+                                <!-- JS로 학생 행 생성 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="navigation-buttons">
+                    <button class="btn btn-secondary" id="prev-to-step-2">&laquo; 학생 입력</button>
+                    <div class="right-buttons">
+                        <button class="btn btn-primary" id="next-to-step-4">반 배정 실행하기 &raquo;</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== 4단계: 배정 및 조정 ========== -->
+            <div class="wizard-step" id="step-4" style="display:none;">
+                <div class="assignment-controls">
+                    <div>
+                        <button class="btn btn-secondary" id="prev-to-step-3">&laquo; 평가 수정</button>
+                        <button class="btn btn-warning" id="refresh-assignment">🔄 조정 초기화</button>
+                        <button class="btn btn-danger" id="reset-all">🚨 전체 초기화</button>
+                    </div>
+                    <div>
+                        <button class="btn btn-success" id="export-excel">💾 엑셀 저장</button>
+                    </div>
+                </div>
+
+                <!-- 배정 통계 -->
+                <div class="section-box stats-table-container">
+                    <h2>📊 실시간 배정 통계</h2>
+                    <table id="stats-table">
+                        <thead id="stats-table-head">
+                            <!-- JS로 헤더 생성 -->
+                        </thead>
+                        <tbody id="stats-table-body">
+                            <!-- JS로 통계 행 생성 -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 반 배정 컬럼 -->
+                <div class="assignment-main" id="assignment-main">
+                    <!-- JS로 반 컬럼 생성 -->
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ========== 커스텀 알림 모달 ========== -->
+    <div id="custom-alert">
+        <div class="alert-box">
+            <p id="alert-message">메시지</p>
+            <div class="alert-buttons">
+                <button class="btn btn-secondary" id="alert-cancel" style="display: none;">취소</button>
+                <button class="btn btn-primary" id="alert-ok">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 전역 상태 변수 ---
+        let settings = {
+            classCount: 4,
+            factors: {
+                difficulty: ['공격성', '학습 부진', '다문화', '특수'],
+                help: ['모범']
+            }
+        };
+        let students = []; // { id, oldClass, name, gender, evaluation: {}, separateText, separateFromIds: [] }
+        let classes = []; // [ [student1, student2], [student3], ... ]
+
+        let onConfirmCallback = null; // 확인창 콜백 저장용
+
+        // --- DOM 요소 캐싱 ---
+        const dom = {
+            steps: document.querySelectorAll('.wizard-step'),
+            indicators: document.querySelectorAll('.wizard-step-indicator'),
+            
+            // Step 1
+            classCountInput: document.getElementById('class-count'),
+            newDifficultyFactorInput: document.getElementById('new-difficulty-factor'),
+            addDifficultyFactorBtn: document.getElementById('add-difficulty-factor'),
+            difficultyFactorList: document.getElementById('difficulty-factor-list'),
+            newHelpFactorInput: document.getElementById('new-help-factor'),
+            addHelpFactorBtn: document.getElementById('add-help-factor'),
+            helpFactorList: document.getElementById('help-factor-list'),
+            
+            // Step 2
+            pasteArea: document.getElementById('paste-area'),
+            processPasteBtn: document.getElementById('process-paste-data'),
+            manualOldClass: document.getElementById('manual-old-class'),
+            manualName: document.getElementById('manual-name'),
+            manualGender: document.getElementById('manual-gender'),
+            addStudentManualBtn: document.getElementById('add-student-manual'),
+            studentListPreview: document.getElementById('student-list-preview-step2'),
+            studentCountStep2: document.getElementById('student-count-step2'),
+            
+            // Step 3
+            evalTableHead: document.getElementById('evaluation-table-head'),
+            evalTableBody: document.getElementById('evaluation-table-body'),
+            
+            // Step 4
+            assignmentMain: document.getElementById('assignment-main'),
+            statsTableHead: document.getElementById('stats-table-head'),
+            statsTableBody: document.getElementById('stats-table-body'),
+            refreshAssignmentBtn: document.getElementById('refresh-assignment'),
+            resetAllBtn: document.getElementById('reset-all'),
+            exportExcelBtn: document.getElementById('export-excel'),
+
+            // Navigation
+            nextToStep2: document.getElementById('next-to-step-2'),
+            prevToStep1: document.getElementById('prev-to-step-1'),
+            nextToStep3: document.getElementById('next-to-step-3'),
+            prevToStep2: document.getElementById('prev-to-step-2'),
+            nextToStep4: document.getElementById('next-to-step-4'),
+            prevToStep3: document.getElementById('prev-to-step-3'),
+            
+            // Alert
+            customAlert: document.getElementById('custom-alert'),
+            alertMessage: document.getElementById('alert-message'),
+            alertOkBtn: document.getElementById('alert-ok'),
+            alertCancelBtn: document.getElementById('alert-cancel'),
+        };
+
+        // --- 유틸리티 함수 ---
+        
+        /**
+         * 커스텀 알림창 표시 (Alert)
+         * @param {string} message - 표시할 메시지
+         */
+        function showCustomAlert(message) {
+            dom.alertMessage.textContent = message;
+            dom.alertOkBtn.textContent = '확인';
+            dom.alertCancelBtn.style.display = 'none';
+            onConfirmCallback = null;
+            dom.customAlert.style.display = 'flex';
+        }
+
+        /**
+         * 커스텀 확인창 표시 (Confirm)
+         * @param {string} message - 표시할 메시지
+         * @param {function} callback - '확인'시 실행할 콜백
+         */
+        function showCustomConfirm(message, callback) {
+            dom.alertMessage.textContent = message;
+            dom.alertOkBtn.textContent = '확인';
+            dom.alertCancelBtn.style.display = 'inline-block';
+            onConfirmCallback = callback;
+            dom.customAlert.style.display = 'flex';
+        }
+
+        /**
+         * 커스텀 알림창 닫기
+         */
+        function closeCustomAlert() {
+            dom.customAlert.style.display = 'none';
+            onConfirmCallback = null;
+        }
+
+        /**
+         * 학생 ID로 학생 객체 찾기
+         * @param {number} id - 찾을 학생의 ID
+         * @returns {object|null} - 학생 객체 또는 null
+         */
+        function getStudentById(id) {
+            return students.find(s => s.id === id) || null;
+        }
+
+        // --- 마법사 네비게이션 ---
+        
+        /**
+         * 지정된 단계로 이동
+         * @param {number} stepNumber - 이동할 단계 번호 (1-4)
+         */
+        function goToStep(stepNumber) {
+            // 모든 단계 숨기기
+            dom.steps.forEach(step => step.style.display = 'none');
+            
+            // 현재 단계 표시
+            document.getElementById(`step-${stepNumber}`).style.display = 'block';
+
+            // 인디케이터 업데이트
+            dom.indicators.forEach((indicator, index) => {
+                const step = index + 1;
+                indicator.classList.remove('active', 'completed');
+                if (step < stepNumber) {
+                    indicator.classList.add('completed');
+                } else if (step === stepNumber) {
+                    indicator.classList.add('active');
+                }
+            });
+
+            // 각 단계별 진입 시 실행할 함수들
+            if (stepNumber === 1) {
+                // 1단계 진입 시 (설정값 로드)
+                dom.classCountInput.value = settings.classCount;
+                renderFactorLists();
+            } else if (stepNumber === 2) {
+                // 2단계 진입 시 (학생 목록 렌더링)
+                renderStudentListPreview();
+            } else if (stepNumber === 3) {
+                // 3단계 진입 시 (평가 그리드 생성)
+                renderEvaluationGrid();
+            } else if (stepNumber === 4) {
+                // 4단계 진입 시 (배정 실행 및 렌더링)
+                runAssignment();
+            }
+        }
+
+        // --- 1단계: 환경 설정 로직 ---
+        
+        /**
+         * 평가 요소 목록 (어려움, 도움) UI를 렌더링
+         */
+        function renderFactorLists() {
+            dom.difficultyFactorList.innerHTML = '';
+            settings.factors.difficulty.forEach(factor => {
+                dom.difficultyFactorList.appendChild(createFactorTag(factor, 'difficulty'));
+            });
+            
+            dom.helpFactorList.innerHTML = '';
+            settings.factors.help.forEach(factor => {
+                dom.helpFactorList.appendChild(createFactorTag(factor, 'help'));
+            });
+        }
+        
+        /**
+         * 평가 요소 태그 DOM 요소 생성
+         * @param {string} factor - 요소 이름
+         * @param {'difficulty' | 'help'} type - 요소 타입
+         * @returns {HTMLElement} - 생성된 태그 <div> 요소
+         */
+        function createFactorTag(factor, type) {
+            const tag = document.createElement('div');
+            tag.className = `factor-tag ${type}`;
+            tag.textContent = factor;
+            
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'remove-factor';
+            removeBtn.innerHTML = '&times;';
+            removeBtn.onclick = () => removeFactor(factor, type);
+            
+            tag.appendChild(removeBtn);
+            return tag;
+        }
+
+        /**
+         * 평가 요소 추가
+         * @param {'difficulty' | 'help'} type - 요소 타입
+         */
+        function addFactor(type) {
+            const input = (type === 'difficulty') ? dom.newDifficultyFactorInput : dom.newHelpFactorInput;
+            const factor = input.value.trim();
+            
+            if (factor && !settings.factors.difficulty.includes(factor) && !settings.factors.help.includes(factor)) {
+                settings.factors[type].push(factor);
+                input.value = '';
+                renderFactorLists();
+            } else if (factor) {
+                showCustomAlert("이미 존재하거나 유효하지 않은 요소입니다.");
+            }
+        }
+
+        /**
+         * 평가 요소 제거
+         * @param {string} factor - 제거할 요소 이름
+         * @param {'difficulty' | 'help'} type - 요소 타입
+         */
+        function removeFactor(factor, type) {
+            settings.factors[type] = settings.factors[type].filter(f => f !== factor);
+            renderFactorLists();
+        }
+
+        // --- 2단계: 학생 입력 로직 ---
+
+        /**
+         * 2단계의 학생 목록 미리보기 UI 렌더링
+         */
+        function renderStudentListPreview() {
+            dom.studentListPreview.innerHTML = '';
+            students.forEach(student => {
+                const item = document.createElement('div');
+                item.className = 'student-list-item';
+                item.innerHTML = `
+                    <span class="old-class">${student.oldClass}반</span>
+                    <span class="name">${student.name}</span>
+                    <span class="gender-${student.gender === '남' ? 'male' : 'female'}">${student.gender}</span>
+                    <button class="btn btn-danger btn-small" data-id="${student.id}">&times; 삭제</button>
+                `;
+                item.querySelector('button').onclick = (e) => {
+                    const id = parseInt(e.target.dataset.id, 10);
+                    removeStudent(id);
+                };
+                dom.studentListPreview.appendChild(item);
+            });
+            dom.studentCountStep2.textContent = students.length;
+        }
+        
+        /**
+         * 학생 추가 (수동 또는 파싱)
+         * @param {string} oldClass - 기존 학급
+         * @param {string} name - 이름
+         * @param {string} gender - 성별 (남/여)
+         * @returns {boolean} - 추가 성공 여부
+         */
+        function addStudent(oldClass, name, gender) {
+            name = name.trim();
+            oldClass = oldClass.trim();
+            
+            if (!name || !oldClass || !gender) return false;
+            
+            // 성별 정규화 (예: "남자" -> "남")
+            if (gender.startsWith("남")) gender = "남";
+            else if (gender.startsWith("여")) gender = "여";
+            else return false; // 남/여 아니면 실패
+
+            // 중복 이름 체크 (실제로는 동명이인이 있을 수 있지만, 프로그램 편의상 경고)
+            if (students.some(s => s.name === name)) {
+                // showCustomAlert(`경고: 동명이인('${name}')이 추가되었습니다.`);
+            }
+
+            const newId = students.length > 0 ? Math.max(...students.map(s => s.id)) + 1 : 0;
+            const newStudent = {
+                id: newId,
+                oldClass: oldClass,
+                name: name,
+                gender: gender,
+                evaluation: {}, // 3단계에서 채워짐
+                separateText: '', // 3단계에서 채워짐
+                separateFromIds: [], // 배정 로직에서 채워짐
+                assignedClass: null // 배정 로직에서 채워짐
+            };
+            students.push(newStudent);
+            return true;
+        }
+
+        /**
+         * 학생 제거
+         * @param {number} id - 제거할 학생 ID
+         */
+        function removeStudent(id) {
+            students = students.filter(s => s.id !== id);
+            renderStudentListPreview();
+        }
+
+        /**
+         * 수동 입력 폼으로 학생 추가
+         */
+        function handleAddStudentManual() {
+            const success = addStudent(
+                dom.manualOldClass.value,
+                dom.manualName.value,
+                dom.manualGender.value
+            );
+            
+            if (success) {
+                dom.manualOldClass.value = ''; // 기존반은 유지할 수도?
+                dom.manualName.value = '';
+                renderStudentListPreview();
+                dom.manualOldClass.focus(); // 다음 입력을 위해 포커스 이동
+            } else {
+                showCustomAlert("입력값을 확인하세요. (기존반, 이름, 성별 필수)");
+            }
+        }
+        
+        /**
+         * 엑셀 붙여넣기 데이터 처리
+         */
+        function handlePasteData() {
+            const text = dom.pasteArea.value;
+            const lines = text.split('\n');
+            let addedCount = 0;
+            let skippedCount = 0;
+            
+            lines.forEach(line => {
+                const columns = line.split('\t'); // 탭으로 구분
+                if (columns.length >= 3) {
+                    // [기존 학급] [이름] [성별]
+                    const [oldClass, name, gender] = columns;
+                    if (addStudent(oldClass, name, gender)) {
+                        addedCount++;
+                    } else {
+                        skippedCount++;
+                    }
+                } else if (line.trim() !== '') {
+                    skippedCount++;
+                }
+            });
+
+            renderStudentListPreview();
+            dom.pasteArea.value = ''; // 처리 후 비우기
+            showCustomAlert(`총 ${addedCount}명의 학생을 추가했습니다. (실패/건너뜀: ${skippedCount}줄)`);
+        }
+
+        // --- 3단계: 특성 평가 로직 ---
+
+        /**
+         * 3단계 평가 테이블 UI 렌더링
+         */
+        function renderEvaluationGrid() {
+            // 헤더 생성
+            dom.evalTableHead.innerHTML = '';
+            const trHead = document.createElement('tr');
+            
+            let headers = ['기존반', '이름', '분리 학생 (쉼표로 구분)'];
+            const allFactors = [
+                ...settings.factors.difficulty, 
+                ...settings.factors.help
+            ];
+            headers = headers.concat(allFactors);
+            
+            headers.forEach(headerText => {
+                const th = document.createElement('th');
+                th.textContent = headerText;
+                trHead.appendChild(th);
+            });
+            dom.evalTableHead.appendChild(trHead);
+
+            // 바디(학생 행) 생성
+            dom.evalTableBody.innerHTML = '';
+            students.forEach(student => {
+                const tr = document.createElement('tr');
+                tr.dataset.id = student.id;
+
+                // 1. 기존반
+                const tdOldClass = document.createElement('td');
+                tdOldClass.textContent = `${student.oldClass}반`;
+                tr.appendChild(tdOldClass);
+                
+                // 2. 이름
+                const tdName = document.createElement('td');
+                tdName.textContent = student.name;
+                tr.appendChild(tdName);
+
+                // 3. 분리 학생 입력
+                const tdSeparate = document.createElement('td');
+                const inputSeparate = document.createElement('input');
+                inputSeparate.type = 'text';
+                inputSeparate.className = 'eval-separate-input';
+                inputSeparate.value = student.separateText || '';
+                inputSeparate.placeholder = '예: 이영희, 박민준';
+                tdSeparate.appendChild(inputSeparate);
+                tr.appendChild(tdSeparate);
+                
+                // 4. 평가 요소 체크박스
+                allFactors.forEach(factor => {
+                    const tdFactor = document.createElement('td');
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.className = 'eval-checkbox';
+                    checkbox.dataset.factor = factor;
+                    // 기존 평가 값 로드
+                    checkbox.checked = student.evaluation[factor] || false;
+                    tdFactor.appendChild(checkbox);
+                    tr.appendChild(tdFactor);
+                });
+                
+                dom.evalTableBody.appendChild(tr);
+            });
+        }
+
+        /**
+         * 3단계에서 입력한 평가 내용 저장
+         */
+        function saveEvaluationData() {
+            const rows = dom.evalTableBody.querySelectorAll('tr');
+            rows.forEach(row => {
+                const id = parseInt(row.dataset.id, 10);
+                const student = getStudentById(id);
+                if (!student) return;
+
+                // 분리 학생 텍스트 저장
+                const separateInput = row.querySelector('.eval-separate-input');
+                student.separateText = separateInput.value.trim();
+                
+                // 평가 요소 체크박스 저장
+                const checkboxes = row.querySelectorAll('.eval-checkbox');
+                checkboxes.forEach(cb => {
+                    const factor = cb.dataset.factor;
+                    student.evaluation[factor] = cb.checked;
+                });
+            });
+        }
+
+        // --- 4단계: 배정 로직 (핵심) ---
+
+        /**
+         * 반 배정 마스터 함수
+         */
+        function runAssignment() {
+            // 1. 반 초기화
+            classes = Array.from({ length: settings.classCount }, () => []);
+            students.forEach(s => s.assignedClass = null);
+
+            // 2. 분리 학생 관계도 구축 (ID 기반)
+            buildSeparationGraph();
+
+            // 3. 학생 정렬 (우선순위별)
+            // 3-1. 평가 점수 계산
+            students.forEach(s => {
+                s.difficultyScore = settings.factors.difficulty.reduce((sum, factor) => sum + (s.evaluation[factor] ? 1 : 0), 0);
+                s.helpScore = settings.factors.help.reduce((sum, factor) => sum + (s.evaluation[factor] ? 1 : 0), 0);
+            });
+
+            // 3-2. 우선순위 그룹 분리
+            let unassignedStudents = [...students];
+            
+            // 1순위: 분리 학생 (제약이 많은 학생부터)
+            const priority1_separation = unassignedStudents
+                .filter(s => s.separateFromIds.length > 0)
+                .sort((a, b) => b.separateFromIds.length - a.separateFromIds.length);
+            
+            // 2순위: 어려움 학생 (점수 높은 학생부터)
+            const priority2_difficulty = unassignedStudents
+                .filter(s => s.separateFromIds.length === 0 && s.difficultyScore > 0)
+                .sort((a, b) => b.difficultyScore - a.difficultyScore);
+
+            // 3순위: 도움 학생 (점수 높은 학생부터)
+            const priority3_help = unassignedStudents
+                .filter(s => s.separateFromIds.length === 0 && s.difficultyScore === 0 && s.helpScore > 0)
+                .sort((a, b) => b.helpScore - a.helpScore);
+            
+            // 4순위: 일반 학생 (필터링되지 않은 나머지)
+            const assignedInP123 = new Set([
+                ...priority1_separation, 
+                ...priority2_difficulty, 
+                ...priority3_help
+            ].map(s => s.id));
+            const priority4_general = unassignedStudents.filter(s => !assignedInP123.has(s.id));
+            
+            // 4. 배정 실행
+            
+            // 1순위 배정
+            priority1_separation.forEach(student => {
+                const bestClassIndex = findBestClass(student, 'separation');
+                placeStudent(student, bestClassIndex);
+            });
+            
+            // 2순위 배정
+            priority2_difficulty.forEach(student => {
+                const bestClassIndex = findBestClass(student, 'difficulty');
+                placeStudent(student, bestClassIndex);
+            });
+
+            // 3순위 배정
+            priority3_help.forEach(student => {
+                const bestClassIndex = findBestClass(student, 'help');
+                placeStudent(student, bestClassIndex);
+            });
+
+            // 4순위 배정 (성비 균형 포함)
+            // 일반 학생은 성비 균형을 위해 남/여 분리 배정
+            const general_male = priority4_general.filter(s => s.gender === '남');
+            const general_female = priority4_general.filter(s => s.gender === '여');
+            
+            general_male.forEach(student => {
+                const bestClassIndex = findBestClass(student, 'general_male');
+                placeStudent(student, bestClassIndex);
+            });
+            general_female.forEach(student => {
+                const bestClassIndex = findBestClass(student, 'general_female');
+                placeStudent(student, bestClassIndex);
+            });
+
+            // 5. 전체 렌더링
+            renderAllAssignments();
+        }
+
+        /**
+         * 3단계의 분리 학생 텍스트를 ID 기반 그래프로 변환
+         */
+        function buildSeparationGraph() {
+            const nameToIdMap = new Map();
+            students.forEach(s => {
+                // 동명이인 처리는 일단 첫 번째 학생으로... (한계점)
+                if (!nameToIdMap.has(s.name)) {
+                    nameToIdMap.set(s.name, s.id);
+                }
+            });
+
+            students.forEach(s => s.separateFromIds = []);
+
+            students.forEach(student => {
+                if (student.separateText) {
+                    const names = student.separateText.split(',')
+                                     .map(name => name.trim())
+                                     .filter(name => name.length > 0);
+                    
+                    names.forEach(name => {
+                        if (nameToIdMap.has(name)) {
+                            const targetId = nameToIdMap.get(name);
+                            if (targetId === student.id) return; // 자기 자신
+                            
+                            const targetStudent = getStudentById(targetId);
+                            
+                            // 상호 관계 등록
+                            if (!student.separateFromIds.includes(targetId)) {
+                                student.separateFromIds.push(targetId);
+                            }
+                            if (targetStudent && !targetStudent.separateFromIds.includes(student.id)) {
+                                targetStudent.separateFromIds.push(student.id);
+                            }
+                        }
+                    });
+                }
+            });
+        }
+
+        /**
+         * 학생을 특정 반에 배치
+         * @param {object} student - 학생 객체
+         * @param {number} classIndex - 배치할 반 인덱스
+         */
+        function placeStudent(student, classIndex) {
+            classes[classIndex].push(student);
+            student.assignedClass = classIndex;
+        }
+
+        /**
+         * 특정 반의 현재 통계 계산
+         * @param {number} classIndex - 반 인덱스
+         * @returns {object} - { total, male, female, difficultyScore, helpScore, studentIds }
+         */
+        function getClassStats(classIndex) {
+            const classStudents = classes[classIndex];
+            const stats = {
+                total: classStudents.length,
+                male: 0,
+                female: 0,
+                difficultyScore: 0,
+                helpScore: 0,
+                factorCounts: {},
+                studentIds: classStudents.map(s => s.id)
+            };
+
+            const allFactorKeys = [...settings.factors.difficulty, ...settings.factors.help];
+            allFactorKeys.forEach(f => stats.factorCounts[f] = 0);
+
+            classStudents.forEach(s => {
+                if (s.gender === '남') stats.male++;
+                if (s.gender === '여') stats.female++;
+                stats.difficultyScore += s.difficultyScore;
+                stats.helpScore += s.helpScore;
+                
+                allFactorKeys.forEach(f => {
+                    if (s.evaluation[f]) stats.factorCounts[f]++;
+                });
+            });
+            return stats;
+        }
+
+        /**
+         * 학생과 반이 분리 제약에 맞는지 확인
+         * @param {object} student - 학생 객체
+         * @param {number} targetClassIndex - 대상 반 인덱스
+         * @returns {boolean} - true: 배치 가능, false: 배치 불가 (충돌)
+         */
+        function checkSeparationConstraint(student, targetClassIndex) {
+            if (student.separateFromIds.length === 0) return true; // 제약 없음
+
+            const targetClassIds = new Set(classes[targetClassIndex].map(s => s.id));
+            
+            for (const idToSeparate of student.separateFromIds) {
+                if (targetClassIds.has(idToSeparate)) {
+                    return false; // 충돌
+                }
+            }
+            return true; // 안전
+        }
+
+        /**
+         * 학생을 배정할 최적의 반 찾기
+         * @param {object} student - 배정할 학생
+         * @param {'separation' | 'difficulty' | 'help' | 'general_male' | 'general_female'} type - 배정 우선순위 타입
+         * @returns {number} - 최적의 반 인덱스
+         */
+        function findBestClass(student, type) {
+            let bestClassIndex = -1;
+            let bestScore = Infinity;
+            let minTotal = Infinity;
+            
+            // 모든 반의 현재 통계 미리 계산
+            const allClassStats = classes.map((_, i) => getClassStats(i));
+
+            // 모든 반을 순회하며 점수 계산
+            let possibleClasses = []; // [ { index, score, total } ]
+
+            for (let i = 0; i < settings.classCount; i++) {
+                const stats = allClassStats[i];
+                let currentScore = 0;
+                let conflicts = 0; // <-- 1. conflicts 변수를 루프 상단에 선언
+
+                // 1순위 제약: 분리 학생 (필수)
+                // P1(separation) 타입은 예외적으로 충돌을 최소화하는 반을 찾음
+                if (type === 'separation') {
+                    // 이 반에 배치할 경우 발생하는 충돌 수
+                    // let conflicts = 0; // <-- 2. 여기서 선언 제거
+                    const targetClassIds = new Set(stats.studentIds);
+                    student.separateFromIds.forEach(id => {
+                        if (targetClassIds.has(id)) conflicts++;
+                    });
+                    // currentScore = conflicts; // <-- 3. 불필요한 할당 제거 (아래에서 점수 계산)
+                } else {
+                    // 다른 타입은 분리 제약을 무조건 지킴
+                    if (!checkSeparationConstraint(student, i)) {
+                        continue; // 이 반은 스킵
+                    }
+                }
+                
+                // 2순위 제약: 타입별 점수
+                if (type === 'difficulty') {
+                    currentScore = stats.difficultyScore;
+                } else if (type === 'help') {
+                    currentScore = stats.helpScore;
+                } else if (type === 'general_male') {
+                    // 총원 -> 남학생 수
+                    currentScore = stats.total * 100 + stats.male;
+                } else if (type === 'general_female') {
+                    // 총원 -> 여학생 수
+                    currentScore = stats.total * 100 + stats.female;
+                } else if (type === 'separation') {
+                    // 분리 충돌 수 -> 총원
+                    currentScore = conflicts * 1000 + stats.total;
+                }
+
+                possibleClasses.push({ index: i, score: currentScore, total: stats.total });
+            }
+
+            // P1(separation) 외 타입에서 가능한 반이 없는 경우 (이론상으론 P1에서 다 처리됨)
+            if (possibleClasses.length === 0) {
+                 // 분리 제약 무시하고 총원 적은 곳에 배치 (최악의 경우)
+                 let minTotalFallback = Infinity;
+                 let bestIndexFallback = 0;
+                 allClassStats.forEach((stats, i) => {
+                     if (stats.total < minTotalFallback) {
+                         minTotalFallback = stats.total;
+                         bestIndexFallback = i;
+                     }
+                 });
+                 return bestIndexFallback;
+            }
+
+            // 3. 최적의 반 선정
+            // 점수가 가장 낮은 반 -> 총원이 가장 적은 반
+            possibleClasses.sort((a, b) => {
+                if (a.score !== b.score) {
+                    return a.score - b.score;
+                }
+                return a.total - b.total;
+            });
+
+            return possibleClasses[0].index;
+        }
+
+
+        // --- 4단계: UI 렌더링 ---
+
+        /**
+         * 4단계 전체 (반 컬럼, 통계) 렌더링
+         */
+        function renderAllAssignments() {
+            renderAssignmentColumns();
+            renderStatsTable();
+        }
+
+        /**
+         * 4단계 반 배정 컬럼 UI 렌더링
+         */
+        function renderAssignmentColumns() {
+            dom.assignmentMain.innerHTML = '';
+            
+            classes.forEach((classStudents, index) => {
+                const classCol = document.createElement('div');
+                classCol.className = 'class-column';
+                classCol.dataset.classIndex = index;
+
+                const classHeader = document.createElement('div');
+                classHeader.className = 'class-header';
+                classHeader.textContent = `${index + 1}반`;
+                classCol.appendChild(classHeader);
+                
+                const studentList = document.createElement('div');
+                studentList.className = 'student-list';
+                studentList.dataset.classIndex = index;
+
+                // 드래그앤드롭 이벤트 리스너 추가
+                studentList.addEventListener('dragover', handleDragOver);
+                studentList.addEventListener('dragleave', handleDragLeave);
+                studentList.addEventListener('drop', handleDrop);
+
+                classStudents.forEach(student => {
+                    studentList.appendChild(createStudentCard(student));
+                });
+                classCol.appendChild(studentList);
+                dom.assignmentMain.appendChild(classCol);
+            });
+        }
+        
+        /**
+         * 학생 카드 DOM 요소 생성
+         * @param {object} student - 학생 객체
+         * @returns {HTMLElement} - 생성된 학생 카드 <div> 요소
+         */
+        function createStudentCard(student) {
+            const card = document.createElement('div');
+            card.className = `student-card ${student.gender === '남' ? 'male' : 'female'}`;
+            card.dataset.studentId = student.id;
+            card.draggable = true;
+            
+            card.addEventListener('dragstart', handleDragStart);
+            card.addEventListener('dragend', handleDragEnd);
+
+            const info = document.createElement('div');
+            info.className = 'student-info';
+            info.innerHTML = `
+                <span class="old-class-badge">${student.oldClass}</span>
+                <strong>${student.name}</strong>
+                <span class="gender">(${student.gender})</span>
+            `;
+            card.appendChild(info);
+
+            const tags = document.createElement('div');
+            tags.className = 'student-tags';
+            
+            // 태그 추가
+            settings.factors.difficulty.forEach(f => {
+                if (student.evaluation[f]) {
+                    tags.appendChild(createTag(f, 'difficulty'));
+                }
+            });
+            settings.factors.help.forEach(f => {
+                if (student.evaluation[f]) {
+                    tags.appendChild(createTag(f, 'help'));
+                }
+            });
+            if (student.separateFromIds.length > 0) {
+                // 분리 대상 학생들 이름으로 태그 생성
+                const separateNames = student.separateFromIds
+                    .map(id => getStudentById(id)?.name)
+                    .filter(Boolean); // null 제거
+                
+                if (separateNames.length > 0) {
+                    tags.appendChild(createTag(`분리: ${separateNames.join(', ')}`, 'separate'));
+                }
+            }
+            card.appendChild(tags);
+
+            return card;
+        }
+
+        /**
+         * 학생 카드 내 꼬리표 태그 생성
+         * @param {string} text - 태그 텍스트
+         * @param {'difficulty' | 'help' | 'separate'} type - 태그 타입
+         * @returns {HTMLElement} - 생성된 태그 <span> 요소
+         */
+        function createTag(text, type) {
+            const tag = document.createElement('span');
+            tag.className = `tag tag-${type}`;
+            tag.textContent = text;
+            return tag;
+        }
+
+        /**
+         * 4단계 통계 테이블 UI 렌더링
+         */
+        function renderStatsTable() {
+            // 통계 테이블 헤더
+            dom.statsTableHead.innerHTML = '';
+            const trHead = document.createElement('tr');
+            let headers = ['항목', ...classes.map((_, i) => `${i + 1}반`), '전체'];
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.textContent = h;
+                trHead.appendChild(th);
+            });
+            dom.statsTableHead.appendChild(trHead);
+
+            // 통계 테이블 바디
+            dom.statsTableBody.innerHTML = '';
+            
+            const allStats = classes.map((_, i) => getClassStats(i));
+            const totalStats = {
+                total: 0, male: 0, female: 0, 
+                factorCounts: {}
+            };
+            const allFactorKeys = [...settings.factors.difficulty, ...settings.factors.help];
+            allFactorKeys.forEach(f => totalStats.factorCounts[f] = 0);
+            
+            allStats.forEach(stat => {
+                totalStats.total += stat.total;
+                totalStats.male += stat.male;
+                totalStats.female += stat.female;
+                allFactorKeys.forEach(f => totalStats.factorCounts[f] += stat.factorCounts[f]);
+            });
+
+            // 통계 행 생성 함수
+            const createStatRow = (label, values, total) => {
+                const tr = document.createElement('tr');
+                const th = document.createElement('th');
+                th.textContent = label;
+                tr.appendChild(th);
+                values.forEach(v => {
+                    const td = document.createElement('td');
+                    td.textContent = v;
+                    tr.appendChild(td);
+                });
+                const tdTotal = document.createElement('td');
+                tdTotal.textContent = total;
+                tr.appendChild(tdTotal);
+                return tr;
+            };
+
+            // 1. 총원
+            dom.statsTableBody.appendChild(createStatRow(
+                '총원',
+                allStats.map(s => s.total),
+                totalStats.total
+            ));
+            
+            // 2. 성비 (남/여)
+            dom.statsTableBody.appendChild(createStatRow(
+                '남',
+                allStats.map(s => s.male),
+                totalStats.male
+            ));
+            dom.statsTableBody.appendChild(createStatRow(
+                '여',
+                allStats.map(s => s.female),
+                totalStats.female
+            ));
+            
+            // 3. 평가 요소별
+            allFactorKeys.forEach(factor => {
+                dom.statsTableBody.appendChild(createStatRow(
+                    factor,
+                    allStats.map(s => s.factorCounts[factor]),
+                    totalStats.factorCounts[factor]
+                ));
+            });
+        }
+
+
+        // --- 4단계: 드래그 앤 드롭 로직 ---
+        let draggedStudentId = null;
+        let sourceClassIndex = null;
+
+        /**
+         * 드래그 시작
+         */
+        function handleDragStart(e) {
+            draggedStudentId = parseInt(e.target.closest('.student-card').dataset.studentId, 10);
+            sourceClassIndex = parseInt(e.target.closest('.class-column').dataset.classIndex, 10);
+            
+            // 드래그 시 반투명 효과
+            setTimeout(() => e.target.classList.add('dragging'), 0);
+        }
+
+        /**
+         * 드래그 종료 (성공/실패 무관)
+         */
+        function handleDragEnd(e) {
+            e.target.classList.remove('dragging');
+            draggedStudentId = null;
+            sourceClassIndex = null;
+            
+            // 모든 드롭 영역 하이라이트 제거
+            document.querySelectorAll('.student-list').forEach(list => {
+                list.classList.remove('drag-over', 'drag-invalid');
+            });
+        }
+
+        /**
+         * 드롭 영역 위에 올라왔을 때
+         */
+        function handleDragOver(e) {
+            e.preventDefault(); // 드롭 허용
+            
+            const targetList = e.target.closest('.student-list');
+            if (!targetList) return;
+
+            const targetClassIndex = parseInt(targetList.dataset.classIndex, 10);
+            
+            // (FIX) 같은 반/다른 반 로직 분리
+            if (targetClassIndex !== sourceClassIndex) {
+                // 다른 반으로 이동 시: 분리 제약 실시간 확인
+                const student = getStudentById(draggedStudentId);
+                if (!student) return;
+
+                if (checkSeparationConstraint(student, targetClassIndex)) {
+                    targetList.classList.add('drag-over');
+                    targetList.classList.remove('drag-invalid');
+                } else {
+                    targetList.classList.remove('drag-over');
+                    targetList.classList.add('drag-invalid');
+                }
+            } else {
+                // 같은 반 내에서 이동 시: 항상 허용
+                targetList.classList.add('drag-over');
+                targetList.classList.remove('drag-invalid');
+            }
+        }
+        
+        /**
+         * 드롭 영역을 떠났을 때
+         */
+        function handleDragLeave(e) {
+            const targetList = e.target.closest('.student-list');
+            if (targetList) {
+                targetList.classList.remove('drag-over', 'drag-invalid');
+            }
+        }
+
+        /**
+         * 드롭 (학생 이동)
+         */
+        function handleDrop(e) {
+            e.preventDefault();
+            
+            const targetList = e.target.closest('.student-list');
+            if (!targetList) return;
+            
+            targetList.classList.remove('drag-over', 'drag-invalid');
+            
+            const targetClassIndex = parseInt(targetList.dataset.classIndex, 10);
+
+            // (FIX) 드래그한 학생이 없으면 종료
+            if (draggedStudentId === null) {
+                return;
+            }
+
+            const student = getStudentById(draggedStudentId);
+            if (!student) return; // 학생 못찾으면 종료
+            
+            // (FIX) 다른 반으로 이동할 때만 분리 제약 최종 확인
+            if (sourceClassIndex !== targetClassIndex) {
+                if (!checkSeparationConstraint(student, targetClassIndex)) {
+                    
+                    const conflictingNames = student.separateFromIds
+                        .map(id => getStudentById(id))
+                        .filter(s => s && s.assignedClass === targetClassIndex)
+                        .map(s => s.name)
+                        .join(', ');
+
+                    showCustomAlert(`${student.name} 학생은 ${targetClassIndex + 1}반의 [${conflictingNames}] 학생과 분리되어야 합니다.`);
+                    return;
+                }
+            }
+            
+            // 1. 데이터 이동 (기존 반/위치에서 제거)
+            // (FIX) 어떤 경우든(같은반/다른반) 일단 제거
+            const studentIndex = classes[sourceClassIndex].findIndex(s => s.id === draggedStudentId);
+            if (studentIndex > -1) {
+                classes[sourceClassIndex].splice(studentIndex, 1);
+            }
+
+            // 2. 데이터 이동 (새 반/위치에 추가)
+            const targetCardElement = e.target.closest('.student-card');
+            let targetIndex = -1; // 삽입 위치 (기본값: 맨 뒤)
+            
+            if (targetCardElement) {
+                // 다른 카드 위에 드롭한 경우
+                const targetStudentId = parseInt(targetCardElement.dataset.studentId, 10);
+                // (FIX) 'targetClassIndex'의 목록에서 인덱스 찾아야 함
+                targetIndex = classes[targetClassIndex].findIndex(s => s.id === targetStudentId);
+            }
+            
+            if (targetIndex > -1) {
+                // 찾은 카드의 인덱스 앞에 삽입
+                classes[targetClassIndex].splice(targetIndex, 0, student);
+            } else {
+                // 빈 공간에 드롭 or 인덱스 못찾으면 맨 뒤에 추가
+                classes[targetClassIndex].push(student);
+            }
+            
+            // (FIX) 다른 반으로 이동한 경우에만 학생 객체에 반 정보 업데이트
+            if (sourceClassIndex !== targetClassIndex) {
+                student.assignedClass = targetClassIndex;
+            }
+            
+            // 3. UI 새로고침 (전체)
+            renderAllAssignments();
+        }
+
+        // --- 5단계: 출력 (엑셀 저장) ---
+        
+        /**
+         * 엑셀 파일로 저장
+         */
+        function exportToExcel() {
+            try {
+                const wb = XLSX.utils.book_new();
+
+                // --- 시트 1: 배정 결과 ---
+                const ws1_data = [];
+                
+                // 헤더 생성
+                const headers = [];
+                for (let i = 0; i < settings.classCount; i++) {
+                    headers.push(`${i + 1}반 (기존반)`, `${i + 1}반 (이름)`, `${i + 1}반 (성별)`);
+                }
+                ws1_data.push(headers);
+                
+                // 1. (FIX) 정렬된 데이터 생성
+                const sortedClasses = classes.map(classStudents => {
+                    // 원본 배열 수정을 피하기 위해 얕은 복사
+                    const copy = [...classStudents]; 
+                    
+                    // 정렬 로직: 남/여 -> 가나다순
+                    copy.sort((a, b) => {
+                        // 1. 성별 (남: 1, 여: 2)
+                        const genderA = a.gender === '남' ? 1 : 2;
+                        const genderB = b.gender === '남' ? 1 : 2;
+                        
+                        if (genderA !== genderB) {
+                            return genderA - genderB; // 남자가 먼저
+                        }
+                        
+                        // 2. 이름 (가나다순)
+                        return a.name.localeCompare(b.name, 'ko');
+                    });
+                    return copy;
+                });
+
+                // 2. (FIX) 정렬된 데이터를 기반으로 엑셀 데이터 생성
+                const maxRows = Math.max(...sortedClasses.map(c => c.length));
+                for (let r = 0; r < maxRows; r++) {
+                    const row = [];
+                    for (let c = 0; c < settings.classCount; c++) {
+                        const student = sortedClasses[c][r]; // <-- 정렬된 배열 사용
+                        if (student) {
+                            row.push(student.oldClass, student.name, student.gender);
+                        } else {
+                            row.push('', '', '');
+                        }
+                    }
+                    ws1_data.push(row);
+                }
+                
+                const ws1 = XLSX.utils.aoa_to_sheet(ws1_data);
+                XLSX.utils.book_append_sheet(wb, ws1, '배정 결과');
+
+                // --- 시트 2: 통계 ---
+                const statsTable = document.getElementById('stats-table');
+                const ws2 = XLSX.utils.table_to_sheet(statsTable);
+                XLSX.utils.book_append_sheet(wb, ws2, '배정 통계');
+                
+                // --- 파일 다운로드 ---
+                XLSX.writeFile(wb, '반배정_결과.xlsx');
+                
+            } catch (error) {
+                console.error("엑셀 저장 오류:", error);
+                showCustomAlert("엑셀 저장 중 오류가 발생했습니다. (콘솔 로그 확인)");
+            }
+        }
+        
+        // --- 전체 초기화 ---
+        
+        /**
+         * 모든 데이터 초기화하고 1단계로 이동
+         */
+        function resetAll() {
+             settings = {
+                classCount: 4,
+                factors: {
+                    difficulty: ['공격성', '학습 부진', '다문화', '특수'],
+                    help: ['모범']
+                }
+            };
+            students = [];
+            classes = [];
+            
+            // 폼 초기화
+            dom.classCountInput.value = settings.classCount;
+            dom.pasteArea.value = '';
+            dom.manualOldClass.value = '';
+            dom.manualName.value = '';
+            
+            goToStep(1);
+        }
+
+        // --- 이벤트 리스너 바인딩 ---
+        window.addEventListener('DOMContentLoaded', () => {
+            // 알림
+            dom.alertOkBtn.addEventListener('click', () => {
+                if (onConfirmCallback) {
+                    onConfirmCallback();
+                }
+                closeCustomAlert();
+            });
+            dom.alertCancelBtn.addEventListener('click', closeCustomAlert);
+
+            // 1단계
+            dom.addDifficultyFactorBtn.addEventListener('click', () => addFactor('difficulty'));
+            dom.newDifficultyFactorInput.addEventListener('keypress', (e) => {
+                if(e.key === 'Enter') addFactor('difficulty');
+            });
+            dom.addHelpFactorBtn.addEventListener('click', () => addFactor('help'));
+            dom.newHelpFactorInput.addEventListener('keypress', (e) => {
+                if(e.key === 'Enter') addFactor('help');
+            });
+            
+            // 2단계
+            dom.processPasteBtn.addEventListener('click', handlePasteData);
+            dom.addStudentManualBtn.addEventListener('click', handleAddStudentManual);
+            
+            // 4단계
+            dom.refreshAssignmentBtn.addEventListener('click', () => {
+                showCustomConfirm('현재 조정한 내용을 잃고 자동 배정을 다시 실행할까요?', () => {
+                    runAssignment();
+                });
+            });
+            dom.resetAllBtn.addEventListener('click', () => {
+                 showCustomConfirm('정말로 모든 데이터를 지우고 처음 1단계로 돌아갈까요? (복구 불가)', () => {
+                    resetAll();
+                });
+            });
+            dom.exportExcelBtn.addEventListener('click', exportToExcel);
+
+            // 네비게이션
+            dom.nextToStep2.addEventListener('click', () => {
+                settings.classCount = parseInt(dom.classCountInput.value, 10);
+                if (settings.classCount < 2) {
+                    showCustomAlert("학급 수는 2개 이상이어야 합니다.");
+                    return;
+                }
+                goToStep(2);
+            });
+            dom.prevToStep1.addEventListener('click', () => goToStep(1));
+            
+            dom.nextToStep3.addEventListener('click', () => {
+                if (students.length === 0) {
+                    showCustomAlert("학생을 1명 이상 입력해야 합니다.");
+                    return;
+                }
+                goToStep(3);
+            });
+            dom.prevToStep2.addEventListener('click', () => goToStep(2));
+            
+            dom.nextToStep4.addEventListener('click', () => {
+                saveEvaluationData(); // 4단계 가기 전 평가 저장
+                goToStep(4);
+            });
+            dom.prevToStep3.addEventListener('click', () => goToStep(3));
+
+            // 초기 로드
+            goToStep(1);
+        });
+    </script>
+</body>
+</html>
